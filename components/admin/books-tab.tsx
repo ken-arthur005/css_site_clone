@@ -42,13 +42,31 @@ function Expenses({ user }: { user: StaffUser }) {
       <input value={form.paid_by} maxLength={150} onChange={(event) => setForm({ ...form, paid_by: event.target.value })} placeholder="Paid by (if owed back)" aria-label="Paid by" />
       <button type="submit" className="admin-button">Add</button>
     </form>}
-    <table className="admin-table"><thead><tr><th>Day</th><th>Category</th><th>Note</th><th className="admin-num">Amount</th><th>Owed to</th><th aria-label="Actions" /></tr></thead>
-      <tbody>{list.rows.map((row) => <tr key={row.id}><td>{row.day}</td><td>{EXPENSE_CATEGORIES[row.category] ?? row.category}</td><td>{row.note}<small>{row.created_by}</small></td><td className="admin-num">{cedis(row.amount)}</td>
-        <td>{row.paid_by ? <>{row.paid_by}<small>{row.reimbursed_at ? `Repaid ${when(row.reimbursed_at)}` : "Not repaid yet"}</small></> : "—"}</td>
-        <td className="admin-row-actions">{row.paid_by && can(user, "sales.change_expense") && <button type="button" className="admin-link" onClick={() => void patch(row, { reimbursed: !row.reimbursed_at })}>{row.reimbursed_at ? "Mark not repaid" : "Mark repaid"}</button>}{can(user, "sales.delete_expense") && <button type="button" className="admin-link" onClick={() => void remove(row)}>Delete</button>}</td></tr>)}</tbody></table>
-    <div className="admin-actions"><button type="button" className="admin-button admin-button--ghost" disabled={!list.rows.length} onClick={() => downloadCsv(`css-expenses-${today()}.csv`, ["Day", "Category", "Note", "Amount", "Paid by", "Repaid"], list.rows.map((row) => [row.day, EXPENSE_CATEGORIES[row.category] ?? row.category, row.note, row.amount, row.paid_by, row.reimbursed_at ? when(row.reimbursed_at) : ""]))}>Export CSV</button></div>
+    <div className="admin-scroll"><table className="admin-table"><thead><tr><th>Day</th><th>Category</th><th>Note</th><th className="admin-num">Amount</th><th>Paid by</th><th>Added by</th><th aria-label="Actions" /></tr></thead>
+      <tbody>{list.rows.map((row) => <tr key={row.id}><td>{row.day}</td><td>{EXPENSE_CATEGORIES[row.category] ?? row.category}</td><td>{row.note}</td><td className="admin-num">{cedis(row.amount)}</td>
+        <td>{row.paid_by ? <>{row.paid_by}<small>{row.reimbursed_at ? `Repaid ${when(row.reimbursed_at)}${row.reimbursed_by ? ` by ${row.reimbursed_by}` : ""}` : "Not repaid yet"}</small></> : "Store money"}</td>
+        <td>{row.added_by ?? "—"}<small>{when(row.created_at)}</small></td>
+        <td className="admin-row-actions">{row.paid_by && can(user, "sales.change_expense") && <button type="button" className="admin-link" onClick={() => void patch(row, { reimbursed: !row.reimbursed_at })}>{row.reimbursed_at ? "Mark not repaid" : "Mark repaid"}</button>}{can(user, "sales.delete_expense") && <button type="button" className="admin-link" onClick={() => void remove(row)}>Delete</button>}</td></tr>)}</tbody></table></div>
+    <div className="admin-actions"><button type="button" className="admin-button admin-button--ghost" disabled={!list.rows.length} onClick={() => downloadCsv(`css-expenses-${today()}.csv`, ["Day", "Category", "Note", "Amount", "Paid by", "Repaid", "Repaid by", "Added by", "Added at"], list.rows.map((row) => [row.day, EXPENSE_CATEGORIES[row.category] ?? row.category, row.note, row.amount, row.paid_by, row.reimbursed_at ? when(row.reimbursed_at) : "", row.reimbursed_by, row.added_by, when(row.created_at)]))}>Export CSV</button></div>
+    <Payables rows={list.rows} />
     <p className="admin-error" role="alert">{list.error}</p>
   </section>;
+}
+
+/** Expenses people paid themselves, still owed to them (all dates), by person. */
+function Payables({ rows }: { rows: Expense[] }) {
+  const owed = rows.filter((row) => row.paid_by && !row.reimbursed_at);
+  const byPerson = new Map<string, number>();
+  owed.forEach((row) => byPerson.set(row.paid_by, (byPerson.get(row.paid_by) ?? 0) + Number(row.amount)));
+  const repaid = rows.filter((row) => row.paid_by && row.reimbursed_at).sort((a, b) => (b.reimbursed_at ?? "").localeCompare(a.reimbursed_at ?? "")).slice(0, 10);
+  return <div className="admin-stack">
+    <h4>Payables: to pay back</h4>
+    {owed.length ? <table className="admin-table"><thead><tr><th>Person</th><th>Date</th><th>What for</th><th className="admin-num">Amount</th></tr></thead>
+      <tbody>{owed.map((row) => <tr key={row.id}><td>{row.paid_by}</td><td>{row.day}</td><td>{row.note}</td><td className="admin-num">{cedis(row.amount)}</td></tr>)}</tbody>
+      <tfoot>{[...byPerson].map(([person, amount]) => <tr key={person}><td colSpan={3}>Owed to {person}</td><td className="admin-num"><strong>{cedis(amount)}</strong></td></tr>)}</tfoot></table>
+      : <p className="admin-empty">Nobody is owed anything.</p>}
+    {repaid.length > 0 && <><h4>Paid back lately</h4><table className="admin-table"><tbody>{repaid.map((row) => <tr key={row.id}><td>{row.paid_by}</td><td>{row.note}</td><td className="admin-num">{cedis(row.amount)}</td><td>{when(row.reimbursed_at)}{row.reimbursed_by && <small>by {row.reimbursed_by}</small>}</td></tr>)}</tbody></table></>}
+  </div>;
 }
 
 function Accounted({ user }: { user: StaffUser }) {
@@ -71,7 +89,7 @@ function Accounted({ user }: { user: StaffUser }) {
       <button type="submit" className="admin-button">Add</button>
     </form>}
     <table className="admin-table"><thead><tr><th>Day</th><th>Kind</th><th>Details</th><th className="admin-num">Amount</th><th aria-label="Actions" /></tr></thead>
-      <tbody>{list.rows.map((row) => <tr key={row.id}><td>{row.day}</td><td>{ACCOUNTED_KINDS[row.kind] ?? row.kind}</td><td>{row.label}<small>{row.created_by}</small></td><td className="admin-num">{cedis(row.amount)}</td><td className="admin-row-actions">{can(user, "sales.delete_accountedentry") && <button type="button" className="admin-link" onClick={() => void remove(row)}>Delete</button>}</td></tr>)}</tbody></table>
+      <tbody>{list.rows.map((row) => <tr key={row.id}><td>{row.day}</td><td>{ACCOUNTED_KINDS[row.kind] ?? row.kind}</td><td>{row.label}<small>Added by {row.added_by ?? "—"} · {when(row.created_at)}</small></td><td className="admin-num">{cedis(row.amount)}</td><td className="admin-row-actions">{can(user, "sales.delete_accountedentry") && <button type="button" className="admin-link" onClick={() => void remove(row)}>Delete</button>}</td></tr>)}</tbody></table>
     <p className="admin-error" role="alert">{list.error}</p>
   </section>;
 }

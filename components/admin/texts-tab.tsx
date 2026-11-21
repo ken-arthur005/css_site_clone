@@ -4,13 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BulkOptions, BulkPreview, BulkResult, NotificationRow, PrintRun } from "@/types/admin";
 import { adminApi, can, downloadCsv, today, when, type Page, type StaffUser } from "./admin-api";
 
-/** Starting points for the usual messages; staff edit them before sending. */
-export const TEMPLATES: { name: string; audience: string; text: string }[] = [
-  { name: "Pickup is open", audience: "owed", text: "CSS Merch: Hi {name}, your order {code} is ready. {pickup} Bring your student ID and scan the QR at the desk." },
-  { name: "Part of your order is ready", audience: "ready_now", text: "CSS Merch: Hi {name}, {ready} from order {code} is ready to collect. {pickup}" },
-  { name: "Your batch is printing", audience: "in_run", text: "CSS Merch: Hi {name}, your order {code} is being printed. We'll text you when it's ready." },
-  { name: "Cash reminder", audience: "cash_due", text: "CSS Merch: Hi {name}, order {code}: {paid} {pickup}" },
-  { name: "Still to collect", audience: "owed", text: "CSS Merch: Hi {name}, you still have {owed} to collect from order {code}. {pickup}" },
+/** Starting points for the usual messages (the old store's situations); staff edit them before sending. */
+export const TEMPLATES: { name: string; audience: string; group: string; text: string }[] = [
+  { name: "Receipt: Executives (paid)", audience: "paid", group: "exec", text: "CSS Merch receipt. Hi {name}, order {code}: {items}. {paid} Your tee comes first; your exec polo and ID card follow. We will text you when your order is ready for pickup. Details: {link}" },
+  { name: "Receipt: Everyone else (paid)", audience: "paid", group: "public", text: "CSS Merch receipt. Hi {name}, order {code}: {items}. {paid} Thank you! We will text you when your order is ready for pickup. Details: {link}" },
+  { name: "Receipt with what’s collected so far", audience: "confirmed", group: "", text: "CSS Merch receipt. Hi {name}, order {code}: {items}. {paid} Collected so far: {collected}. Details: {link}" },
+  { name: "Executives: tee ready now, polo and ID later", audience: "owed_exec", group: "exec", text: "CSS Merch: Hi {name}, your CSS tee is ready to collect. Your exec polo and ID card are still being made; we'll text you as soon as they're ready. {pickup} Order {code}: {link}" },
+  { name: "Executives: polo and ID card are ready", audience: "owed_exec", group: "exec", text: "CSS Merch: Hi {name}, your exec polo and ID card are ready! Still to collect: {owed}. {pickup} Bring your student ID and scan the QR at the desk." },
+  { name: "Ready now: what’s back from the printer", audience: "ready_now", group: "", text: "CSS Merch: Hi {name}, your {ready} is ready to collect. {pickup} Bring your ID and scan the QR at the desk. Order {code}: {link}" },
+  { name: "Being printed: everyone in a print batch", audience: "in_run", group: "", text: "CSS Merch: Hi {name}, your order {code} is being printed now. We'll text you as soon as it's ready to collect. Details: {link}" },
+  { name: "Order ready: come and collect", audience: "owed", group: "public", text: "CSS Merch: Hi {name}, your order {code} is ready! To collect: {owed}. {pickup} Bring your student ID and scan the QR at the desk." },
+  { name: "Reminder: still to collect", audience: "owed", group: "", text: "CSS Merch: Hi {name}, reminder: you still have {owed} to collect (order {code}). {pickup} Details: {link}" },
+  { name: "Cash still due", audience: "cash_due", group: "exec", text: "CSS Merch: Hi {name}, order {code}: please bring {total} cash when you collect. {pickup}" },
+  { name: "Write your own", audience: "confirmed", group: "", text: "CSS Merch: Hi {name}, " },
 ];
 
 const newBatch = () => Math.random().toString(36).slice(2, 12);
@@ -18,8 +24,8 @@ const newBatch = () => Math.random().toString(36).slice(2, 12);
 function BulkTexts() {
   const [options, setOptions] = useState<BulkOptions | null>(null);
   const [runs, setRuns] = useState<PrintRun[]>([]);
-  const [audience, setAudience] = useState("owed");
-  const [group, setGroup] = useState("");
+  const [audience, setAudience] = useState(TEMPLATES[0].audience);
+  const [group, setGroup] = useState(TEMPLATES[0].group);
   const [run, setRun] = useState("");
   const [template, setTemplate] = useState(TEMPLATES[0].text);
   const [preview, setPreview] = useState<BulkPreview | null>(null);
@@ -68,7 +74,7 @@ function BulkTexts() {
       <select value={group} onChange={(event) => { setGroup(event.target.value); changed(); }} aria-label="Group"><option value="">Everyone</option><option value="public">Everyone else</option><option value="exec">Executives</option></select>
       {audience === "in_run" && <select value={run} onChange={(event) => { setRun(event.target.value); changed(); }} aria-label="Print batch"><option value="">Pick a print batch</option>{runs.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>}
     </div>
-    <div className="admin-actions">{TEMPLATES.map((t) => <button key={t.name} type="button" className="admin-button admin-button--ghost" onClick={() => { setTemplate(t.text); setAudience(t.audience); changed(); }}>{t.name}</button>)}</div>
+    <div className="admin-actions">{TEMPLATES.map((t) => <button key={t.name} type="button" className="admin-button admin-button--ghost" onClick={() => { setTemplate(t.text); setAudience(t.audience); setGroup(t.group); changed(); }}>{t.name}</button>)}</div>
     <label className="admin-form">Message<textarea rows={4} maxLength={options?.max_template ?? 480} value={template} onChange={(event) => { setTemplate(event.target.value); changed(); }} /></label>
     <p className="admin-muted">{template.length}/{options?.max_template ?? 480}. Fill-ins: {placeholders.map(([key, help], index) => <span key={key}>{index ? ", " : ""}<code title={help}>{`{${key}}`}</code></span>)}. Plain letters only: a cedi sign or emoji makes each text cost three times as much, so they’re removed.</p>
     <div className="admin-actions">
@@ -107,8 +113,37 @@ function MessageLog() {
   </section>;
 }
 
+type Overview = { enabled: boolean; sender: string; sent: number; failed: number; last_backup_at: string | null };
+
+/** Is texting on, how many went out or failed, and a test text. */
+function TextStatus({ user }: { user: StaffUser }) {
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => { adminApi<Overview>("sms/overview/").then(setOverview).catch((failure) => setNote(failure.message)); }, []);
+  async function test() {
+    setNote("Sending…");
+    try { const r = await adminApi<{ ok: boolean; outcome: string }>("sms/test/", { method: "POST", body: { phone } }); setNote(r.ok ? "Sent. Check your phone." : `Not sent (${r.outcome.replace("_", " ")}).`); }
+    catch (failure) { setNote(failure instanceof Error ? failure.message : "Couldn’t send."); }
+  }
+  return <section className="admin-card">
+    <h3>Texts (SMS)</h3>
+    {overview && <div className="admin-totals">
+      <div data-tone={overview.enabled ? "good" : "bad"}><strong>{overview.enabled ? "On" : "Off"}</strong><span>Texting{overview.sender ? ` as ${overview.sender}` : ""}</span></div>
+      <div><strong>{overview.sent}</strong><span>Sent</span></div>
+      <div data-tone={overview.failed ? "bad" : undefined}><strong>{overview.failed}</strong><span>Failed</span></div>
+    </div>}
+    {can(user, "sales.bulk_sms_order") && <div className="admin-toolbar">
+      <input type="tel" inputMode="tel" maxLength={16} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Your phone number" aria-label="Phone for a test text" />
+      <button type="button" className="admin-button admin-button--ghost" disabled={!phone.trim()} onClick={() => void test()}>Send a test text</button>
+    </div>}
+    <p className="admin-muted" role="status">{note}</p>
+  </section>;
+}
+
 export function TextsTab({ user }: { user: StaffUser }) {
   return <div className="admin-stack">
+    {can(user, "sales.view_notificationlog") && <TextStatus user={user} />}
     {can(user, "sales.bulk_sms_order") && <BulkTexts />}
     {can(user, "sales.view_notificationlog") && <MessageLog />}
   </div>;

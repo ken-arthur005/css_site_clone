@@ -31,7 +31,8 @@ async function forward(request: Request, { params }: Context): Promise<Response>
       return jsonError("Your session has ended. Sign in again.", 401);
     }
     const headers = { "Cache-Control": "no-store", "Content-Type": response.headers.get("Content-Type") ?? "application/json" };
-    return new Response(response.status === 204 ? null : await response.text(), { status: response.status, headers });
+    // Bytes, not text: ID card photos come through here too.
+    return new Response(response.status === 204 ? null : await response.arrayBuffer(), { status: response.status, headers });
   } catch (error) {
     return jsonError(error instanceof StaffApiError ? error.message : "The CSS service can’t be reached right now.", 503);
   }
