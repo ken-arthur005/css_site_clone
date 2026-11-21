@@ -93,9 +93,9 @@ export type CountRow = { product: number; product_name: string; colorway: string
 
 export type ActivityRow = { id: number; at: string; actor_name: string; kind: string; order: string | null; text: string };
 
-export type Expense = { id: number; day: string; category: string; note: string; amount: string; paid_by: string; reimbursed_at: string | null; created_at: string; created_by: string | null };
+export type Expense = { id: number; day: string; category: string; note: string; amount: string; paid_by: string; reimbursed_at: string | null; reimbursed_by: string | null; created_at: string; created_by: string | null; added_by: string | null };
 
-export type AccountedEntry = { id: number; day: string; kind: string; label: string; amount: string; created_at: string; created_by: string | null };
+export type AccountedEntry = { id: number; day: string; kind: string; label: string; amount: string; created_at: string; created_by: string | null; added_by: string | null };
 
 export type PromoCode = { id: number; code: string; kind: "BUNDLE" | "PERCENT"; percent: string | null; is_active: boolean; note: string; used_by: string | null; used_at: string | null };
 

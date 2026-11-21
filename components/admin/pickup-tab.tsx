@@ -4,11 +4,14 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import qrcode from "qrcode-generator";
 import type { MerchStoreContent } from "@/types/merch-store";
 import type { StaffOrder } from "@/types/admin";
-import { adminApi, can, when, type Page, type StaffUser } from "./admin-api";
+import { adminApi, can, cedis, when, type Page, type StaffUser } from "./admin-api";
+import { pieceText, rowsOf } from "./board";
+import { useBoard } from "./board-context";
 import { OrderDetail, StageBadge } from "./order-detail";
 import { itemsSummary } from "./orders-tab";
 
 type DeskCode = { code: string; day: string; path: string };
+type CashToday = { day: string; everyone: boolean; cash: string; momo: string; people: { person: string; cash: string; cash_orders: number; momo: string; momo_orders: number }[] };
 
 function qrDataUrl(text: string): string {
   const qr = qrcode(0, "M");
@@ -25,11 +28,16 @@ export function PickupTab({ user, content }: { user: StaffUser; content: MerchSt
   const [found, setFound] = useState<StaffOrder[] | null>(null);
   const [error, setError] = useState("");
   const [showQr, setShowQr] = useState(false);
+  const [cash, setCash] = useState<CashToday | null>(null);
+  const { board, refresh } = useBoard();
+  const justHanded = useMemo(() => (board?.orders ?? []).flatMap(rowsOf).filter((r) => r.handed_at)
+    .sort((a, b) => (b.handed_at ?? "").localeCompare(a.handed_at ?? "")).slice(0, 10), [board]);
 
   const loadQueue = useCallback(async () => {
     try {
       const data = await adminApi<Page<StaffOrder>>("orders/?checked_in=true&page_size=200");
       setQueue([...data.results].sort((a, b) => Date.parse(a.checked_in_at ?? "") - Date.parse(b.checked_in_at ?? "")));
+      setCash(await adminApi<CashToday>("cash-today/"));
     } catch (failure) { setError(failure instanceof Error ? failure.message : "The queue couldn’t be loaded."); }
   }, []);
 
@@ -59,6 +67,7 @@ export function PickupTab({ user, content }: { user: StaffUser; content: MerchSt
   function update(order: StaffOrder) {
     setOpen(order.status === "paid" || order.id === open?.id ? order : null);
     void loadQueue();
+    void refresh();
     setFound((current) => current?.map((row) => row.id === order.id ? order : row) ?? null);
   }
 
@@ -88,6 +97,21 @@ export function PickupTab({ user, content }: { user: StaffUser; content: MerchSt
             <span><StageBadge stage={order.stage} /><small>{order.serving_by ? `${order.serving_by} serving` : `since ${when(order.checked_in_at, false)}`}</small></span>
           </button>
         </li>)}</ol>}
+      </section>
+
+      {cash && <section className="admin-card">
+        <h3>Cash that should be in the box today</h3>
+        <p className="admin-muted">{cash.everyone ? "Everyone’s takings today, by who took the money." : "Your takings today."} Desk MoMo is shown apart: it went to the MoMo account, not the box.</p>
+        <div className="admin-totals"><div><strong>{cedis(cash.cash)}</strong><span>Cash</span></div><div><strong>{cedis(cash.momo)}</strong><span>MoMo at the desk</span></div></div>
+        {cash.people.length > 0 && <table className="admin-table"><thead><tr><th>Person</th><th className="admin-num">Cash</th><th className="admin-num">MoMo</th></tr></thead>
+          <tbody>{cash.people.map((p) => <tr key={p.person}><td>{p.person}</td><td className="admin-num">{cedis(p.cash)}<small>{p.cash_orders} order{p.cash_orders === 1 ? "" : "s"}</small></td><td className="admin-num">{cedis(p.momo)}<small>{p.momo_orders} order{p.momo_orders === 1 ? "" : "s"}</small></td></tr>)}</tbody></table>}
+      </section>}
+
+      <section className="admin-card">
+        <h3>Just handed over</h3>
+        {justHanded.length ? <ul className="admin-queue">{justHanded.map((r) => <li key={r.id}><button type="button" onClick={() => void adminApi<StaffOrder>(`orders/${r.o.code}/`).then(setOpen).catch(() => null)}>
+          <span /><span><strong>{r.o.buyer.name}</strong><small>{r.o.code} · {r.qty} × {pieceText(r)}{r.handed_to ? ` · to ${r.handed_to}` : ""}</small></span>
+          <span><small>{when(r.handed_at)}{r.handed_by ? ` · ${r.handed_by}` : ""}</small></span></button></li>)}</ul> : <p className="admin-empty">Nothing handed over yet.</p>}
       </section>
 
       <section className="admin-card">
