@@ -37,6 +37,7 @@ export function defaultDraft(product: ShopProduct, content: MerchStoreContent, c
         const keep = previous?.pieces?.[piece.slot]?.colourwayId ?? previous?.colourwayId ?? colourwayId;
         choice.colourwayId = (options.find((cw) => cw.id === keep) ?? options[0] ?? part.colourways[0]).id;
       }
+      if (piece.backChoice) choice.back = previous?.pieces?.[piece.slot]?.back ?? piece.back;
       pieces[piece.slot] = choice;
     }
     return { productId: product.id, quantity: 1, pieces };

@@ -27,7 +27,7 @@ export function ShopPreview({ content, line, side }: { content: MerchStoreConten
     return <span className="merch-garment-set" data-count={pieces.length}>{pieces.map((piece) => {
       const cw = pieceColourway(content, piece.productId, line.pieces?.[piece.slot]);
       if (!cw) return null;
-      return <Garment key={piece.slot} colourway={cw} side={side} back={piece.back} alt={`${piece.label}, ${cw.name}, ${side}`} sizes="(max-width: 767px) 45vw, 22vw" />;
+      return <Garment key={piece.slot} colourway={cw} side={side} back={(piece.backChoice && line.pieces?.[piece.slot]?.back) || piece.back} alt={`${piece.label}, ${cw.name}, ${side}`} sizes="(max-width: 767px) 45vw, 22vw" />;
     })}</span>;
   }
 

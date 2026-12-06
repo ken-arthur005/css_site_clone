@@ -55,8 +55,8 @@ export const teeProducts: ShopProduct[] = [
   },
   {
     id: "bundle-dual", apiNames: ["Dual Boot"], kind: "bundle", group: "bundles", name: "Dual Boot",
-    description: "A Spec Sheet tee in any colour and the General Lacoste: one for lectures, one for when it counts.", priceMinor: 14500, colourways: [], hasSizes: false,
-    pieces: [{ slot: "tee", label: "Spec Sheet tee", productId: "css-tee", back: "spec-sheet" }, { slot: "gpolo", label: "General Lacoste", productId: "general-lacoste" }],
+    description: "A CSS Tee in any colour with either back, and the General Lacoste: one for lectures, one for when it counts.", priceMinor: 14500, colourways: [], hasSizes: false,
+    pieces: [{ slot: "tee", label: "CSS tee", productId: "css-tee", back: "spec-sheet", backChoice: true }, { slot: "gpolo", label: "General Lacoste", productId: "general-lacoste" }],
   },
   {
     id: "bundle-trio", apiNames: ["Three-Way Merge"], kind: "bundle", group: "bundles", name: "Three-Way Merge", availableUntil: "2026-10-31",

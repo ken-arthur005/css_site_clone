@@ -37,7 +37,9 @@ export function selectionIssue(line: ShopLine, content: MerchStoreContent, catal
       const component = live.components.find((entry) => entry.slot === piece.slot)!;
       const partLive = catalog.products[piece.productId];
       if (!partLive || partLive.id !== component.product || !partLive.in_stock) return `The ${piece.label} in this bundle is currently unavailable.`;
-      if (piece.back && !partLive.backs.some((back) => back.value === piece.back && back.available)) return `The ${piece.label} back is currently unavailable.`;
+      if (!!piece.backChoice !== component.back_choosable) return `The ${product.name} is being updated. Please try again shortly.`;
+      const back = piece.backChoice ? line.pieces?.[piece.slot]?.back ?? piece.back : piece.back;
+      if (back && !partLive.backs.some((option) => option.value === back && option.available)) return `The ${content.backs.find(({ id }) => id === back)?.name ?? "chosen"} back for the ${piece.label} is currently unavailable.`;
       const issue = garmentIssue(part, partLive, line.pieces?.[piece.slot] ?? {}, piece.label);
       if (issue) return issue;
     }

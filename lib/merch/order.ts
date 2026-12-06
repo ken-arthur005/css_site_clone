@@ -65,7 +65,8 @@ export function productIsOpen(product: ShopProduct, now = new Date(), content?: 
 // ── Line identity & shape ─────────────────────────────────────────────────────
 
 function sortedPieces(pieces: Record<string, PieceChoice> | undefined) {
-  return Object.keys(pieces ?? {}).sort().map((slot) => [slot, pieces![slot].colourwayId ?? "", pieces![slot].size ?? ""]);
+  // A chosen back is appended only when present, so fixed-back lines keep their keys.
+  return Object.keys(pieces ?? {}).sort().map((slot) => [slot, pieces![slot].colourwayId ?? "", pieces![slot].size ?? "", ...(pieces![slot].back ? [pieces![slot].back] : [])]);
 }
 
 export function lineKey(line: ShopLine): string {
@@ -104,6 +105,11 @@ export function normalizeLine(value: unknown, content: MerchStoreContent): ShopL
       if (part.colourways.length > 1) {
         if (!part.colourways.some((cw) => cw.id === choice.colourwayId)) return null;
         entry.colourwayId = choice.colourwayId;
+      }
+      if (piece.backChoice) {
+        const back = choice.back ?? piece.back;
+        if (!content.backs.some(({ id }) => id === back)) return null;
+        entry.back = back;
       }
       pieces[piece.slot] = entry;
     }
@@ -277,7 +283,8 @@ export function describeLine(line: ShopLine, content: MerchStoreContent): LineDe
       const choice = line.pieces?.[piece.slot];
       const cw = pieceColourway(content, piece.productId, choice);
       const colour = cw && findProduct(content, piece.productId)!.colourways.length > 1 ? `${cw.name}, ` : "";
-      return { text: `${piece.label}: ${colour}size ${choice?.size ?? "?"}`, image: cw?.front ?? null };
+      const back = piece.backChoice ? content.backs.find(({ id }) => id === (choice?.back ?? piece.back))?.name : undefined;
+      return { text: `${piece.label}: ${colour}${back ? `${back} back, ` : ""}size ${choice?.size ?? "?"}`, image: cw?.front ?? null };
     });
     return { title: product.name, details: parts.map(({ text }) => text), label: `${product.name} bundle`, image: parts[0]?.image ?? null, images: parts.flatMap(({ image }) => image ? [image] : []) };
   }
@@ -301,7 +308,12 @@ function apiColourway(content: MerchStoreContent, value: string | undefined) {
 
 export function receiptOptions(item: ApiOrderItem, content: MerchStoreContent): string {
   if (item.pieces && item.pieces.length > 1) {
-    return item.pieces.map((piece) => [piece.label, apiColourway(content, piece.colorway)?.name, piece.size && `size ${piece.size}`].filter(Boolean).join(" ")).join(" · ");
+    return item.pieces.map((piece) => {
+      // Name the back unless the slot's label already does (e.g. "Spec Sheet tee").
+      const back = piece.back ? content.backs.find(({ id }) => id === piece.back)?.name : undefined;
+      const backText = back && !piece.label.toLowerCase().includes(back.replace(/^The /, "").toLowerCase()) ? `(${back} back)` : null;
+      return [piece.label, backText, apiColourway(content, piece.colorway)?.name, piece.size && `size ${piece.size}`].filter(Boolean).join(" ");
+    }).join(" · ");
   }
   // Old receipts used note-based local IDs; new receipts have dedicated fields.
   const legacy = Object.fromEntries((item.note ?? "").split(";").filter((part) => part.includes("=")).map((part) => part.split("=")));
@@ -339,12 +351,12 @@ export function makeOrderRequest(buyer: Buyer, lines: ShopLine[], ids: Partial<R
       const id = ids[line.productId];
       if (!product || !id || !Number.isInteger(id)) throw new Error("This item is not connected to the ordering service yet.");
       if (product.kind === "bundle") {
-        const pieces: Record<string, { size: string; colorway?: string }> = {};
+        const pieces: Record<string, { size: string; colorway?: string; back?: string }> = {};
         for (const piece of product.pieces ?? []) {
           const choice = line.pieces?.[piece.slot];
           if (!choice?.size) throw new Error(`Choose a size for the ${piece.label}.`);
           const cw = pieceColourway(content, piece.productId, choice);
-          pieces[piece.slot] = { size: choice.size, ...(cw?.apiValue ? { colorway: cw.apiValue } : {}) };
+          pieces[piece.slot] = { size: choice.size, ...(cw?.apiValue ? { colorway: cw.apiValue } : {}), ...(piece.backChoice ? { back: choice.back ?? piece.back } : {}) };
         }
         return { product: id, quantity: line.quantity, pieces };
       }

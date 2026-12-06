@@ -27,7 +27,8 @@ export type TeeColourway = {
   photo: string;
 };
 
-export type BundlePiece = { slot: string; label: string; productId: ProductId; back?: BackId };
+/** `back` is the slot's back design; with `backChoice` the buyer may pick another and `back` is the default. */
+export type BundlePiece = { slot: string; label: string; productId: ProductId; back?: BackId; backChoice?: boolean };
 
 export type ShopProduct = {
   id: ProductId;
@@ -67,7 +68,7 @@ export type MerchStoreContent = {
   modelProduct: MerchProduct;
 };
 
-export type PieceChoice = { colourwayId?: string; size?: TeeSize };
+export type PieceChoice = { colourwayId?: string; size?: TeeSize; back?: BackId };
 
 /** One cart line. Which fields apply depends on the product's kind. */
 export type ShopLine = {
@@ -95,6 +96,7 @@ export type ApiComponent = {
   requires_size: boolean;
   requires_colorway: boolean;
   back_design: { value: string; label: string } | null;
+  back_choosable: boolean;
 };
 
 export type ApiMerchandise = {

@@ -36,6 +36,19 @@ function SizePicker({ productId, content, catalog, value, colourwayId, label = "
     <button type="button" key={size.id} aria-pressed={value === size.id} disabled={unavailable(size.id)} aria-label={`Size ${size.id}${unavailable(size.id) ? ", unavailable" : ""}`} onClick={() => onChange(size.id)}>{size.id}</button>)}</div></fieldset>;
 }
 
+/** Back design buttons. `priceFor` shows each back's price (omitted inside flat-priced bundles). */
+function BackPicker({ productId, content, catalog, value, onChange, priceFor }: {
+  productId: ProductId; content: MerchStoreContent; catalog: CheckoutCatalog | null; value: BackId | undefined; onChange: (back: BackId) => void; priceFor?: (back: BackId) => string;
+}) {
+  const live = catalog?.products[productId];
+  return <fieldset><legend>Back design</legend><div className="merch-options__choices">{content.backs.map((back) => {
+    const off = !!live && !live.backs.some((option) => option.value === back.id && option.available);
+    return <button key={back.id} type="button" aria-pressed={value === back.id} disabled={off} onClick={() => onChange(back.id as BackId)}>
+      <strong>{back.name}</strong><small>{back.description}</small>{priceFor && <b>{priceFor(back.id as BackId)}</b>}
+    </button>;
+  })}</div></fieldset>;
+}
+
 function TeeOptions({ content, catalog, draft, onChange, product }: OptionsProps & { product: ShopProduct }) {
   const live = catalog?.products[product.id];
   const namePrice = backNamePriceMinor(content, catalog, product.id);
@@ -43,12 +56,7 @@ function TeeOptions({ content, catalog, draft, onChange, product }: OptionsProps
   const nameInvalid = !!draft.backName && !BACK_NAME_PATTERN.test(draft.backName);
   return <>
     <ColourwayPicker product={product} catalog={catalog} value={draft.colourwayId} onChange={(colourwayId) => onChange({ ...draft, colourwayId })} />
-    <fieldset><legend>Back design</legend><div className="merch-options__choices">{content.backs.map((back) => {
-      const off = !!live && !live.backs.some((option) => option.value === back.id && option.available);
-      return <button key={back.id} type="button" aria-pressed={draft.back === back.id} disabled={off} onClick={() => onChange({ ...draft, back: back.id as BackId })}>
-        <strong>{back.name}</strong><small>{back.description}</small><b>{money(backPriceMinor(back.id, content, catalog, product.id))}</b>
-      </button>;
-    })}</div></fieldset>
+    <BackPicker productId={product.id} content={content} catalog={catalog} value={draft.back} onChange={(back) => onChange({ ...draft, back })} priceFor={(back) => money(backPriceMinor(back, content, catalog, product.id))} />
     <fieldset><legend>Fit</legend><div className="merch-options__buttons">{content.fits.map((fit) => {
       const extra = fitExtraMinor(fit.id, content, catalog, product.id);
       const off = !!live && live.fits.length > 0 && !live.fits.some((option) => option.value === fit.id && option.available);
@@ -69,10 +77,12 @@ function BundleOptions({ content, catalog, draft, onChange, product }: OptionsPr
   return <>{(product.pieces ?? []).map((piece, index) => {
     const part = findProduct(content, piece.productId)!;
     const choice = draft.pieces?.[piece.slot] ?? {};
-    const back = content.backs.find(({ id }) => id === piece.back);
+    const backId = (piece.backChoice && choice.back) || piece.back;
+    const back = content.backs.find(({ id }) => id === backId);
     return <fieldset className="merch-piece" key={piece.slot}>
       <legend><span className="merch-label">Piece {index + 1}</span> {piece.label}{back && <small> · {back.name} back</small>}</legend>
       <ColourwayPicker product={part} catalog={catalog} value={choice.colourwayId} label="Colourway" onChange={(colourwayId) => setPiece(piece.slot, { colourwayId })} />
+      {piece.backChoice && <BackPicker productId={part.id} content={content} catalog={catalog} value={backId} onChange={(next) => setPiece(piece.slot, { back: next })} />}
       <SizePicker productId={part.id} content={content} catalog={catalog} value={choice.size} colourwayId={choice.colourwayId} label="Size" onChange={(size) => setPiece(piece.slot, { size })} />
     </fieldset>;
   })}</>;

@@ -64,7 +64,7 @@ function components(value: unknown): ApiComponent[] {
     const c = raw as Record<string, unknown>;
     if (typeof c.slot !== "string" || typeof c.label !== "string" || !Number.isSafeInteger(c.product)) return [];
     const back = c.back_design && typeof c.back_design === "object" && typeof (c.back_design as Record<string, unknown>).value === "string" ? { value: String((c.back_design as Record<string, unknown>).value), label: String((c.back_design as Record<string, unknown>).label ?? "") } : null;
-    return [{ slot: c.slot, label: c.label, product: Number(c.product), requires_size: c.requires_size === true, requires_colorway: c.requires_colorway === true, back_design: back }];
+    return [{ slot: c.slot, label: c.label, product: Number(c.product), requires_size: c.requires_size === true, requires_colorway: c.requires_colorway === true, back_design: back, back_choosable: c.back_choosable === true }];
   });
 }
 
